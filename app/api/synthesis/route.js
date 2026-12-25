@@ -7,6 +7,8 @@ import { tagAiInferred } from "@/lib/provenance";
 import { scoreTopic, sortTopics, clampScore, poolInsights, poolMatchScore, outcomeDeviations, DIMENSIONS_PROMPT } from "@/lib/scoring";
 
 export const dynamic = "force-dynamic";
+// OpenNext Cloudflare 使用 Node.js runtime（nodejs_compat），不要改成 edge。
+export const runtime = "nodejs";
 export const maxDuration = 120;
 
 // 第 4 步：综合前三步 + 真实样本池生成选题。

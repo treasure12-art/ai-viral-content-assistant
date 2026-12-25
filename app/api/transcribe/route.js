@@ -4,6 +4,8 @@ import { readJson, httpsUrl, badRequest, HttpError, errorResponse } from "@/lib/
 import { combineSignals } from "@/lib/abort";
 
 export const dynamic = "force-dynamic";
+// OpenNext Cloudflare 使用 Node.js runtime（nodejs_compat），不要改成 edge。
+export const runtime = "nodejs";
 export const maxDuration = 300;
 
 // 上传上限：Vercel 函数请求体上限 4.5MB，留余量设 4MB；大文件请用音频直链或先压缩/抽音频。

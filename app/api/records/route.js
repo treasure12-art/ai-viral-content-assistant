@@ -5,6 +5,8 @@ import { guardRequest } from "@/lib/guard";
 import { readJson, enumString, reqString, optString, nonNegInt, score0to100, badRequest, errorResponse } from "@/lib/validate";
 
 export const dynamic = "force-dynamic";
+// OpenNext Cloudflare 使用 Node.js runtime（nodejs_compat），不要改成 edge。
+export const runtime = "nodejs";
 
 const TYPES = ["workflow", "analysis", "note", "favorite"];
 

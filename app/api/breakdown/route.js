@@ -5,6 +5,8 @@ import { readJson, reqString, optString, errorResponse } from "@/lib/validate";
 import { tagAiInferred } from "@/lib/provenance";
 
 export const dynamic = "force-dynamic";
+// OpenNext Cloudflare 使用 Node.js runtime（nodejs_compat），不要改成 edge。
+export const runtime = "nodejs";
 export const maxDuration = 120;
 
 // 第 3 步后半：转写文本拆解（AI 推断，依据转写原文）。

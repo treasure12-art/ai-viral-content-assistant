@@ -7,6 +7,8 @@ import { tagThirdParty } from "@/lib/provenance";
 import { parseRateRange } from "@/lib/parse";
 
 export const dynamic = "force-dynamic";
+// OpenNext Cloudflare 使用 Node.js runtime（nodejs_compat），不要改成 edge。
+export const runtime = "nodejs";
 export const maxDuration = 120;
 
 // 第 2 步（降级通道）：未导入 EasyKOL 时，用 Keenable 搜索达人初筛（第三方数据）。

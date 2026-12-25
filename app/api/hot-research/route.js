@@ -7,6 +7,8 @@ import { tagThirdParty, tagAiInferred } from "@/lib/provenance";
 import { scoreTopic, sortTopics, DIMENSIONS_PROMPT } from "@/lib/scoring";
 
 export const dynamic = "force-dynamic";
+// OpenNext Cloudflare 使用 Node.js runtime（nodejs_compat），不要改成 edge。
+export const runtime = "nodejs";
 export const maxDuration = 120;
 
 // 第 1 步：Keenable 热点研究。来源带链接/发布日期/采集时间（第三方数据），

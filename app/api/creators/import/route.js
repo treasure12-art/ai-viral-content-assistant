@@ -5,6 +5,8 @@ import { readJson, reqString, badRequest, errorResponse } from "@/lib/validate";
 import { tagUserImported } from "@/lib/provenance";
 
 export const dynamic = "force-dynamic";
+// OpenNext Cloudflare 使用 Node.js runtime（nodejs_compat），不要改成 edge。
+export const runtime = "nodejs";
 
 // 第 2 步（EasyKOL 通道）：解析用户导入的达人表格。互动率保留区间，异常值置空并警告。
 export async function POST(req) {

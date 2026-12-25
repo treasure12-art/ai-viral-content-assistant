@@ -1,0 +1,29 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  // Cloudflare Workers（Workers & Pages）部署配置，适配器为 OpenNext Cloudflare。
+  // 说明：@cloudflare/next-on-pages 已弃用并归档，Cloudflare 当前推荐全栈 Next.js
+  // 用 OpenNext 部署到 Workers；仪表盘入口仍在 Workers & Pages，Git 自动部署用 Workers Builds。
+  "name": "ai-viral-content-assistant",
+  "main": ".open-next/worker.js",
+  "compatibility_date": "2026-12-25",
+  "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
+  "assets": {
+    "directory": ".open-next/assets",
+    "binding": "ASSETS"
+  },
+  "services": [
+    {
+      // 自引用服务绑定，service 名必须与上面的 Worker name 一致
+      "binding": "WORKER_SELF_REFERENCE",
+      "service": "ai-viral-content-assistant"
+    }
+  ],
+  "observability": {
+    "enabled": true
+  }
+  // 本应用无 ISR、无 next/image 优化，暂不配置 R2 增量缓存与 Images 绑定，
+  // 避免内测前还要先建 R2 bucket。将来启用 ISR 再按 OpenNext caching 文档补。
+  // 环境变量与密钥不要写在这里：在 Cloudflare 后台
+  // Workers & Pages → 本 Worker → Settings → Variables and Secrets 里添加，
+  // 清单见 README「部署到 Cloudflare（Workers & Pages）」。
+}

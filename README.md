@@ -4,7 +4,7 @@
 
 ## 技术栈与选择理由
 
-- **Next.js（App Router）+ React**：前端页面与后端 API 路由在同一仓库，Vercel 官方框架，一键导入部署、自动 HTTPS、绑定域名全在网页完成；也兼容 Cloudflare Pages（需 `@cloudflare/next-on-pages` 适配器）与任意 Node 服务器。
+- **Next.js（App Router）+ React**：前端页面与后端 API 路由在同一仓库，Vercel 官方框架，一键导入部署、自动 HTTPS、绑定域名全在网页完成；也兼容 Cloudflare（OpenNext 适配器部署到 Workers，入口在 Workers & Pages；旧 `@cloudflare/next-on-pages` 已弃用归档，不要再用）与任意 Node 服务器。
 - **无数据库依赖起步**：本地用 JSON 文件存储，零配置跑通；上云后按下方路径换云数据库。
 - **AI 走 OpenAI 兼容接口**：不绑定某一家模型，OpenAI / DeepSeek / 通义千问兼容模式 / Moonshot 等填环境变量即可切换。
 
@@ -46,7 +46,48 @@ Keenable 使用公开端点免密钥（有速率限制）；EasyKOL 为导入模
 
 不用 GitHub 也可：本地安装 Vercel CLI 后在目录里运行 `vercel` 按提示部署。
 
-## 绑定自有域名
+## 部署到 Cloudflare（Workers & Pages，OpenNext）
+
+> 为什么不是 Pages 静态部署：本应用有 API 路由和服务端逻辑，Cloudflare 当前推荐全栈 Next.js 用 OpenNext 适配器部署到 Workers（仪表盘入口仍叫 Workers & Pages，Git 自动部署用 Workers Builds）；`@cloudflare/next-on-pages` 已弃用并归档。仓库已含 `wrangler.jsonc`（`nodejs_compat` + `global_fetch_strictly_public`、assets 绑定、自引用服务绑定）与 `open-next.config.ts`。本应用无 ISR、无 `next/image` 优化，暂不需要 R2 增量缓存和 Images 绑定。
+
+### 方式一：连接 GitHub 自动部署（推荐）
+
+1. Cloudflare 仪表盘 → **Workers & Pages** → **Create application** → 选择连接 Git 仓库（Workers Builds），授权并选择 `ai-viral-content-assistant` 仓库。
+2. 构建设置填：
+   - **Build command**：`npx opennextjs-cloudflare build`（或 `npm run cf:build`）
+   - **Deploy command**：`npx opennextjs-cloudflare deploy`（或 `npm run cf:deploy`，注意它会再构建一次；用前者即可）
+   - **Root directory**：`/`（仓库根目录）
+   - 没有单独的 Output directory 要填：产物在 `.open-next/`（`worker.js` + `assets/`），由 `wrangler.jsonc` 声明，部署命令自动上传。
+   - Worker 名称须与 `wrangler.jsonc` 的 `name` 一致（`ai-viral-content-assistant`），自引用服务绑定同名。
+3. 环境变量：在该 Worker 的 **Settings → Variables and Secrets** 添加（密钥类选 Secret）。构建期变量（`NEXT_PUBLIC_*`）要在 Workers Builds 的构建环境变量里也填一份，因为它们在构建时注入前端。
+4. 保存并触发部署；成功后得到 `*.workers.dev` 地址。之后每次推送 GitHub 主分支自动重新部署。
+
+### 方式二：本地命令行部署
+
+```bash
+npm install
+npx wrangler login   # 浏览器里登录你自己的 Cloudflare 账号
+npm run cf:deploy    # 构建 OpenNext 产物并部署
+```
+
+本地预览生产产物：`npm run cf:preview`（或构建后 `npx wrangler dev`）。
+
+### Cloudflare 环境变量与额度后端（重要）
+
+- 必填：`AI_API_KEY`、`AI_MODEL`（可选 `AI_BASE_URL`、`DEEPGRAM_API_KEY`）。
+- 多用户内测：`NEXT_PUBLIC_SUPABASE_URL`、`NEXT_PUBLIC_SUPABASE_ANON_KEY`（构建期 + 运行期都要有），并在 Supabase 执行迁移 0001+0002、把本站域名加入 Redirect URLs。
+- 额度后端严格模式在 Cloudflare 同样生效：正式环境 `QUOTA_BACKEND=auto` 且未配持久化后端时，消耗资源的接口会 fail-closed 返回 503（status 显示 `backendOk=false`），这是预期保护不是故障。内测请二选一：
+  - `QUOTA_BACKEND=upstash` + `UPSTASH_REDIS_REST_URL` / `UPSTASH_REDIS_REST_TOKEN`（匿名也可用，推荐先行）；或
+  - `QUOTA_BACKEND=supabase`（已执行迁移 0002、用户登录后按账号计数）。
+  - 仅自己演示可显式 `QUOTA_BACKEND=memory`，多实例计数不一致，风险自担。
+- 未配 Supabase 时记录存进程内存，Worker 重启/换实例即丢，仅供演示；正式内测必须配 Supabase。
+- 部署后打开 `/api/status` 确认 `quota.backend` 为预期后端且 `quota.backendOk=true`。
+
+### 绑定自有域名（Cloudflare）
+
+Worker 的 **Settings → Domains & Routes** → **Add → Custom domain**，输入域名。域名 DNS 在 Cloudflare 时自动配好并签发 HTTPS；域名在其他注册商时按提示把 NS 切到 Cloudflare 或添加记录。绑定后记得把新域名加入 Supabase Redirect URLs。
+
+## 绑定自有域名（Vercel）
 
 1. 在域名注册商处购买域名（如 Cloudflare Registrar、阿里云、Namecheap）。
 2. Vercel 项目 **Settings → Domains** → 输入你的域名（如 `viral.example.com` 或根域名）→ 按页面提示到注册商 DNS 添加记录：子域名加 CNAME 指向 `cname.vercel-dns.com`；根域名按提示加 A 记录。

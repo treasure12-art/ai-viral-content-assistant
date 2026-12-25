@@ -6,6 +6,8 @@ import { rateLimitConfig, quotaSnapshot, clientIp } from "@/lib/ratelimit";
 import { SOURCE_TYPES } from "@/lib/provenance";
 
 export const dynamic = "force-dynamic";
+// OpenNext Cloudflare 使用 Node.js runtime（nodejs_compat），不要改成 edge。
+export const runtime = "nodejs";
 
 // 工具状态：Keenable 做真实探活（缓存 60 秒），不可达如实显示，不假装就绪。
 export async function GET(req) {

@@ -8,6 +8,8 @@ import { tagThirdParty, tagAiInferred } from "@/lib/provenance";
 import { scoreTopic, sortTopics, clampScore, poolInsights, poolMatchScore, DIMENSIONS_PROMPT } from "@/lib/scoring";
 
 export const dynamic = "force-dynamic";
+// OpenNext Cloudflare 使用 Node.js runtime（nodejs_compat），不要改成 edge。
+export const runtime = "nodejs";
 export const maxDuration = 120;
 
 // 快捷创作模式（V2.1，面向普通创作者）：输入关键词 → 自动热点研究 → 推荐选题 → 创作脚本，一页完成。
