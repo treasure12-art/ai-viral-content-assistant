@@ -1,0 +1,23 @@
+{
+  "dependencies": {
+    "next": "^15.3.0",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0"
+  },
+  "description": "AI爆款内容分析助手独立站：Keenable 热点研究 + EasyKOL 达人导入 + Deepgram 转写拆解 + AI 选题生成",
+  "engines": {
+    "node": ">=18.18"
+  },
+  "name": "ai-viral-content-assistant",
+  "private": true,
+  "scripts": {
+    "build": "next build",
+    "dev": "next dev",
+    "lint": "next lint",
+    "start": "next start",
+    "test": "node tests/scoring.test.mjs && node tests/v211.test.mjs && node tests/e2e.mjs",
+    "test:unit": "node tests/scoring.test.mjs && node tests/v211.test.mjs",
+    "verify:isolation": "node scripts/verify-supabase-isolation.mjs"
+  },
+  "version": "2.1.1"
+}
