@@ -20,6 +20,14 @@
   ],
   "observability": {
     "enabled": true
+  },
+  // 普通变量写在这里，避免 Git 部署覆盖后台变量（密钥 AI_API_KEY 仍只放后台 Secret）
+  "vars": {
+    "AI_BASE_URL": "https://api.deepseek.com/v1",
+    "AI_MODEL": "deepseek-chat",
+    "QUOTA_BACKEND": "supabase",
+    "NEXT_PUBLIC_SUPABASE_URL": "https://caaicjhrizcoctikkusd.supabase.co",
+    "NEXT_PUBLIC_SUPABASE_ANON_KEY": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImNhYWljamhyaXpjb2N0aWtrdXNkIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTgyODcwOTgsImV4cCI6MjExMzg2MzA5OH0.W5A08-DFtWpEiio_4g7CoDBrloc9rk4XqLaAVM0l-rU"
   }
   // 本应用无 ISR、无 next/image 优化，暂不配置 R2 增量缓存与 Images 绑定，
   // 避免内测前还要先建 R2 bucket。将来启用 ISR 再按 OpenNext caching 文档补。
