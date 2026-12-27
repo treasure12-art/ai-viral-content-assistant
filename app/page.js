@@ -104,6 +104,8 @@ export default function Home() {
 
   const [dgKey, setDgKey] = useState("");
   const [email, setEmail] = useState("");
+  const [otpCode, setOtpCode] = useState("");
+  const [password, setPassword] = useState("");
   const [user, setUser] = useState(null);
 
   // 更换赛道/平台时清空下游结果，防止不同赛道数据串在一起
@@ -121,6 +123,8 @@ export default function Home() {
     invalidateRequests();
     statusSeqRef.current += 1; recordsSeqRef.current += 1;
     localStorage.removeItem("sb_access_token");
+    localStorage.removeItem("sb_refresh_token");
+    localStorage.removeItem("sb_expires_at");
     localStorage.removeItem("deepgramKey");
     setUser(null); setEmail(""); setDgKey("");
     setHot(null); setCreators(null); setBreakdown(null); setSynthesis(null); setAnalysis(null);
@@ -153,23 +157,58 @@ export default function Home() {
   }
 
   useEffect(() => {
-    // Supabase 魔法链接回跳：#access_token=... 存本地并清掉地址栏
-    if (window.location.hash.includes("access_token=")) {
-      const p = new URLSearchParams(window.location.hash.slice(1));
+    // Supabase 回跳处理：成功带 access_token，失败带 error/error_code。
+    // 旧版只认成功、把失败静默吞掉，表现为“点了链接跳回来还是没登录、也没报错”。
+    const hash = window.location.hash.slice(1);
+    if (hash) {
+      const p = new URLSearchParams(hash);
       const t = p.get("access_token");
+      const errCode = p.get("error_code") || p.get("error");
       if (t) {
-        // 切换账号登录：先清上一账号残留状态，再存新 token
         setHot(null); setCreators(null); setBreakdown(null); setSynthesis(null);
         setAnalysis(null); setQuick(null); setRecords([]);
         localStorage.setItem("sb_access_token", t);
+        const rt = p.get("refresh_token");
+        if (rt) localStorage.setItem("sb_refresh_token", rt);
+        const exp = Number(p.get("expires_in") || 3600);
+        localStorage.setItem("sb_expires_at", String(Date.now() + exp * 1000));
         history.replaceState(null, "", window.location.pathname);
         setNotice("登录成功，历史/样本池/收藏将按你的账号隔离保存。");
+      } else if (errCode) {
+        history.replaceState(null, "", window.location.pathname);
+        setErr(errCode.includes("expired") || errCode.includes("otp")
+          ? "登录链接已失效（可能被邮箱 App 预览时提前用掉，或已过期）。请重新发送，并优先用邮件里的 6 位验证码登录。"
+          : `登录失败（${errCode}）。请重新发送验证码再试。`);
       }
     }
     setDgKey(localStorage.getItem("deepgramKey") || "");
     if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").catch(() => {});
-    loadStatus();
-    loadRecords();
+    // access_token 约 1 小时过期：过期时用 refresh_token 静默续期，避免“过一会儿又没登录”
+    (async () => {
+      try {
+        const exp = Number(localStorage.getItem("sb_expires_at") || 0);
+        const rt = localStorage.getItem("sb_refresh_token");
+        if (rt && exp && Date.now() > exp - 60000) {
+          const st = await fetch("/api/status").then((x) => x.json()).catch(() => null);
+          const cfg = st?.auth?.supabase;
+          if (cfg) {
+            const res = await fetch(`${cfg.url}/auth/v1/token?grant_type=refresh_token`, {
+              method: "POST",
+              headers: { apikey: cfg.anonKey, "Content-Type": "application/json" },
+              body: JSON.stringify({ refresh_token: rt }),
+            });
+            const data = await res.json().catch(() => ({}));
+            if (res.ok && data.access_token) {
+              localStorage.setItem("sb_access_token", data.access_token);
+              if (data.refresh_token) localStorage.setItem("sb_refresh_token", data.refresh_token);
+              localStorage.setItem("sb_expires_at", String(Date.now() + Number(data.expires_in || 3600) * 1000));
+            }
+          }
+        }
+      } catch { /* 续期失败不阻断，状态接口会如实显示未登录 */ }
+      loadStatus();
+      loadRecords();
+    })();
   }, []);
 
   async function run(label, fn) {
@@ -566,7 +605,7 @@ export default function Home() {
               <><p>已登录：{user.email}，数据按账号隔离保存。</p>
               <button className="btn ghost" onClick={() => clearLocalState("已退出登录，本地状态、记录缓存与本机保存的 Deepgram Key 已清空。")}>退出登录</button></>
             ) : (
-              <><label>邮箱（发送魔法链接登录，无需密码）</label>
+              <><label>邮箱（发送 6 位验证码 + 登录链接，无需密码）</label>
               <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@example.com" />
               <button className="btn" disabled={!!busy} onClick={() => run("login", async (ctx) => {
                 const { url, anonKey } = status.auth.supabase;
@@ -577,8 +616,73 @@ export default function Home() {
                   signal: ctx.signal,
                 });
                 if (!res.ok) throw new Error(`发送登录链接失败 HTTP ${res.status}，请检查邮箱与 Supabase 配置`);
-                setNotice("登录链接已发送到邮箱，点开链接即可登录。");
-              })}>{busy === "login" ? "发送中…" : "发送登录链接"}</button></>
+                setNotice("已发送到邮箱：优先把邮件里的 6 位验证码填到下面登录（链接容易被邮箱 App 提前用掉）。");
+              })}>{busy === "login" ? "发送中…" : "发送验证码"}</button>
+              <label>密码（推荐：邮箱+密码，不依赖邮件链接）</label>
+              <input type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} placeholder="至少 6 位，自己设一个" />
+              <button className="btn" disabled={!!busy} onClick={() => run("pwlogin", async (ctx) => {
+                if (!email.trim() || password.length < 6) throw new Error("填邮箱和至少 6 位密码");
+                const { url, anonKey } = status.auth.supabase;
+                const res = await fetch(`${url}/auth/v1/token?grant_type=password`, {
+                  method: "POST",
+                  headers: { apikey: anonKey, "Content-Type": "application/json" },
+                  body: JSON.stringify({ email: email.trim(), password }),
+                  signal: ctx.signal,
+                });
+                const data = await res.json().catch(() => ({}));
+                if (!res.ok || !data.access_token) throw new Error(data.msg || data.error_description || "登录失败：没注册过先点下面注册，密码不对就换一个再试");
+                localStorage.setItem("sb_access_token", data.access_token);
+                if (data.refresh_token) localStorage.setItem("sb_refresh_token", data.refresh_token);
+                localStorage.setItem("sb_expires_at", String(Date.now() + Number(data.expires_in || 3600) * 1000));
+                setPassword("");
+                setNotice("登录成功，历史/样本池/收藏将按你的账号隔离保存。");
+                loadStatus(); loadRecords();
+              })}>{busy === "pwlogin" ? "登录中…" : "邮箱密码登录"}</button>
+              <button className="btn ghost" disabled={!!busy} onClick={() => run("signup", async (ctx) => {
+                if (!email.trim() || password.length < 6) throw new Error("填邮箱和至少 6 位密码再注册");
+                const { url, anonKey } = status.auth.supabase;
+                const res = await fetch(`${url}/auth/v1/signup`, {
+                  method: "POST",
+                  headers: { apikey: anonKey, "Content-Type": "application/json" },
+                  body: JSON.stringify({ email: email.trim(), password }),
+                  signal: ctx.signal,
+                });
+                const data = await res.json().catch(() => ({}));
+                if (!res.ok) throw new Error(data.msg || data.error_description || `注册失败 HTTP ${res.status}`);
+                if (data.access_token) {
+                  localStorage.setItem("sb_access_token", data.access_token);
+                  if (data.refresh_token) localStorage.setItem("sb_refresh_token", data.refresh_token);
+                  localStorage.setItem("sb_expires_at", String(Date.now() + Number(data.expires_in || 3600) * 1000));
+                  setPassword("");
+                  setNotice("注册并登录成功。");
+                  loadStatus(); loadRecords();
+                } else {
+                  setNotice("注册已提交，但 Supabase 还开着邮箱确认：需先在后台关掉 Confirm email，或点确认邮件后再用密码登录。");
+                }
+              })}>{busy === "signup" ? "注册中…" : "没账号？用上面邮箱密码注册"}</button>
+              <label>6 位验证码（在邮件里）</label>
+              <input inputMode="numeric" autoComplete="one-time-code" value={otpCode} onChange={(e) => setOtpCode(e.target.value.replace(/\D/g, "").slice(0, 8))} placeholder="例如 123456" />
+              <button className="btn" disabled={!!busy} onClick={() => run("verify", async (ctx) => {
+                if (!email.trim()) throw new Error("先填邮箱，再填验证码");
+                if (otpCode.trim().length < 6) throw new Error("验证码不完整，请看邮件里的 6 位数字");
+                const { url, anonKey } = status.auth.supabase;
+                const res = await fetch(`${url}/auth/v1/verify`, {
+                  method: "POST",
+                  headers: { apikey: anonKey, "Content-Type": "application/json" },
+                  body: JSON.stringify({ type: "email", email: email.trim(), token: otpCode.trim() }),
+                  signal: ctx.signal,
+                });
+                const data = await res.json().catch(() => ({}));
+                if (!res.ok || !data.access_token) throw new Error(data.msg || data.error_description || "验证码不对或已过期，请重新发送");
+                setHot(null); setCreators(null); setBreakdown(null); setSynthesis(null);
+                setAnalysis(null); setQuick(null); setRecords([]);
+                localStorage.setItem("sb_access_token", data.access_token);
+                if (data.refresh_token) localStorage.setItem("sb_refresh_token", data.refresh_token);
+                localStorage.setItem("sb_expires_at", String(Date.now() + Number(data.expires_in || 3600) * 1000));
+                setOtpCode("");
+                setNotice("登录成功，历史/样本池/收藏将按你的账号隔离保存。");
+                loadStatus(); loadRecords();
+              })}>{busy === "verify" ? "登录中…" : "用验证码登录"}</button></>
             )
           ) : (
             <p className="note">当前为本地单用户模式，未启用登录。配置 Supabase 环境变量并执行迁移 SQL 后，这里会出现邮箱登录，数据按账号隔离。公开给陌生用户前务必先完成这一步。</p>
